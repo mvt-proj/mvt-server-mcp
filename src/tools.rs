@@ -87,6 +87,13 @@ pub struct ListTableFieldsRequest {
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+pub struct GetDistinctFieldValuesRequest {
+    pub layer_id: String,
+    pub field: String,
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct ClearLayerCacheRequest {
     pub id: String,
 }
@@ -419,6 +426,19 @@ impl MvtMcpServer {
     }
 
     #[tool(
+        description = "Get the distinct values for one field of a catalog layer in mvt-rs, ranked by frequency. This is scoped to one of the layer's own exposed fields (call get_layer first to see them). The response may be truncated to the most common values; a rejection that names an estimate means the field is too high-cardinality to categorize by — pick a different field instead of retrying with a larger limit."
+    )]
+    async fn get_distinct_field_values(
+        &self,
+        Parameters(req): Parameters<GetDistinctFieldValuesRequest>,
+    ) -> Result<CallToolResult, McpError> {
+        match self.client.get_layer_distinct_values(&req.layer_id, &req.field, req.limit).await {
+            Ok(result) => Ok(success_json(&result)),
+            Err(err) => Ok(client_error_to_tool_result(err)),
+        }
+    }
+
+    #[tool(
         description = "Clear the cached tiles for one catalog layer in mvt-rs by id, so the next request for any of its tiles is rendered fresh from the database. Use list_layers first to find the id."
     )]
     async fn clear_layer_cache(
@@ -711,5 +731,23 @@ mod tests {
         assert!(role_group_rename_violation("admin", "Admin").is_none());
         assert!(role_group_rename_violation("prueba", "pruebas").is_none());
         assert!(role_group_rename_violation("operator", "operadores").is_none());
+    }
+
+    #[test]
+    fn distinct_values_success_json_round_trips() {
+        let result = crate::mvt_rs_client::RemoteDistinctValuesResult {
+            field: "status".into(),
+            limit: 100,
+            truncated: false,
+            values: vec![crate::mvt_rs_client::RemoteDistinctValue { value: serde_json::json!("active"), count: 120 }],
+        };
+
+        let rendered = success_json(&result);
+
+        assert_ne!(rendered.is_error, Some(true));
+        let text = &rendered.content[0].as_text().unwrap().text;
+        let round_tripped: serde_json::Value = serde_json::from_str(text).unwrap();
+        assert_eq!(round_tripped["field"], serde_json::json!("status"));
+        assert_eq!(round_tripped["values"][0]["value"], serde_json::json!("active"));
     }
 }
