@@ -108,7 +108,7 @@ As with Claude Code, you can instead pass the three `MVT_SERVER_MCP__MVT_RS__*` 
 
 ## Tools
 
-The server exposes eighteen tools:
+The server exposes nineteen tools:
 
 - **`list_layers`**: List every layer in the MVT Server catalog, with its id, name, category, geometry type, published state, and the name+type of every field it exposes.
 
@@ -123,6 +123,8 @@ The server exposes eighteen tools:
 - **`list_tables`**: List every table, view, and materialized view in a database schema reachable from MVT Server, with the name of its geometry column. Only relations with a registered geometry column are returned; the three kinds come back combined, with nothing distinguishing which is which. Use `list_schemas` first to find the schema.
 
 - **`list_table_fields`**: List every column (name and Postgres type) of a database table reachable from MVT Server, whether or not it is already a catalog layer. Use it before `create_layer` to pick the table's real field names; leave the geometry column out of `create_layer`'s fields, since it goes in `geom`.
+
+- **`get_distinct_field_values`**: Get the distinct values for one field of a catalog layer in MVT Server, ranked by frequency, with a per-value count. Scoped to one of the layer's own exposed fields (`get_layer` shows them). The response may be truncated to the most common values — check the `truncated` field in the response; a rejection naming an estimate means the field is too high-cardinality to categorize by, so pick a different field rather than retrying with a larger limit.
 
 - **`clear_layer_cache`**: Clear the cached tiles for one catalog layer in MVT Server by id, so the next request for any of its tiles is rendered fresh from the database. Use `list_layers` first to find the id.
 

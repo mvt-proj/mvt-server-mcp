@@ -432,7 +432,11 @@ impl MvtMcpServer {
         &self,
         Parameters(req): Parameters<GetDistinctFieldValuesRequest>,
     ) -> Result<CallToolResult, McpError> {
-        match self.client.get_layer_distinct_values(&req.layer_id, &req.field, req.limit).await {
+        match self
+            .client
+            .get_layer_distinct_values(&req.layer_id, &req.field, req.limit)
+            .await
+        {
             Ok(result) => Ok(success_json(&result)),
             Err(err) => Ok(client_error_to_tool_result(err)),
         }
@@ -653,6 +657,7 @@ impl ServerHandler for MvtMcpServer {
 mod tests {
     use super::*;
     use crate::catalog_view::{FieldView, LayerView};
+    use crate::mvt_rs_client::{RemoteDistinctValue, RemoteDistinctValuesResult};
 
     #[test]
     fn success_json_renders_pretty_json_text_and_is_not_an_error() {
@@ -735,11 +740,14 @@ mod tests {
 
     #[test]
     fn distinct_values_success_json_round_trips() {
-        let result = crate::mvt_rs_client::RemoteDistinctValuesResult {
+        let result = RemoteDistinctValuesResult {
             field: "status".into(),
             limit: 100,
             truncated: false,
-            values: vec![crate::mvt_rs_client::RemoteDistinctValue { value: serde_json::json!("active"), count: 120 }],
+            values: vec![RemoteDistinctValue {
+                value: serde_json::json!("active"),
+                count: 120,
+            }],
         };
 
         let rendered = success_json(&result);
@@ -748,6 +756,9 @@ mod tests {
         let text = &rendered.content[0].as_text().unwrap().text;
         let round_tripped: serde_json::Value = serde_json::from_str(text).unwrap();
         assert_eq!(round_tripped["field"], serde_json::json!("status"));
-        assert_eq!(round_tripped["values"][0]["value"], serde_json::json!("active"));
+        assert_eq!(
+            round_tripped["values"][0]["value"],
+            serde_json::json!("active")
+        );
     }
 }

@@ -561,7 +561,9 @@ impl MvtRsClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wiremock::matchers::{bearer_token, body_json, method, path, query_param};
+    use wiremock::matchers::{
+        bearer_token, body_json, method, path, query_param, query_param_is_missing,
+    };
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     async fn mount_login_success(server: &MockServer, token: &str) {
@@ -1439,6 +1441,7 @@ mod tests {
         mount_login_success(&server, "tok-123").await;
         Mock::given(method("GET"))
             .and(path("/api/admin/catalog/layer/layer-1/distinct/status"))
+            .and(query_param_is_missing("limit"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "field": "status", "limit": 100, "truncated": false, "values": []
             })))
@@ -1446,8 +1449,12 @@ mod tests {
             .await;
 
         let client = MvtRsClient::new(server.uri(), "user@example.com", "pw");
-        let result = client.get_layer_distinct_values("layer-1", "status", None).await;
+        let result = client
+            .get_layer_distinct_values("layer-1", "status", None)
+            .await
+            .expect("expected the distinct-values call to succeed");
 
-        assert!(result.is_ok(), "expected Ok, got {result:?}");
+        assert!(!result.truncated);
+        assert!(result.values.is_empty());
     }
 }
