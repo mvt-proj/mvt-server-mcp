@@ -37,6 +37,20 @@ pub struct RemoteField {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemoteDistinctValue {
+    pub value: serde_json::Value,
+    pub count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemoteDistinctValuesResult {
+    pub field: String,
+    pub limit: u32,
+    pub truncated: bool,
+    pub values: Vec<RemoteDistinctValue>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RemoteSchema {
     pub name: String,
 }
@@ -435,6 +449,25 @@ impl MvtRsClient {
         let path = format!("/api/admin/database/fields/{schema}/{table}");
         self.get_authorized(&path, &[("database_id", database_id)])
             .await
+    }
+
+    /// `layer_id`/`field` are URL path segments (mvt-rs mounts this route as
+    /// `distinct/{field}` under the layer's catalog path) — `limit` is an
+    /// optional query param, omitted entirely (not sent as an empty value)
+    /// when `None`.
+    pub async fn get_layer_distinct_values(
+        &self,
+        layer_id: &str,
+        field: &str,
+        limit: Option<u32>,
+    ) -> Result<RemoteDistinctValuesResult, ClientError> {
+        let path = format!("/api/admin/catalog/layer/{layer_id}/distinct/{field}");
+        let limit_string = limit.map(|l| l.to_string());
+        let query: &[(&str, &str)] = match &limit_string {
+            Some(l) => &[("limit", l.as_str())],
+            None => &[],
+        };
+        self.get_authorized(&path, query).await
     }
 
     async fn send_authorized<B: Serialize, T: serde::de::DeserializeOwned>(
@@ -1366,6 +1399,54 @@ mod tests {
 
         let client = MvtRsClient::new(server.uri(), "user@example.com", "pw");
         let result = client.update_layer("layer-42", &sample_layer_input()).await;
+
+        assert!(result.is_ok(), "expected Ok, got {result:?}");
+    }
+
+    #[tokio::test]
+    async fn get_layer_distinct_values_sends_layer_id_field_and_optional_limit() {
+        let server = MockServer::start().await;
+        mount_login_success(&server, "tok-123").await;
+        Mock::given(method("GET"))
+            .and(path("/api/admin/catalog/layer/layer-1/distinct/status"))
+            .and(query_param("limit", "5"))
+            .and(bearer_token("tok-123"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "field": "status",
+                "limit": 5,
+                "truncated": true,
+                "values": [{"value": "active", "count": 120}, {"value": "closed", "count": 40}]
+            })))
+            .mount(&server)
+            .await;
+
+        let client = MvtRsClient::new(server.uri(), "user@example.com", "pw");
+        let result = client
+            .get_layer_distinct_values("layer-1", "status", Some(5))
+            .await
+            .expect("expected the distinct-values call to succeed");
+
+        assert_eq!(result.field, "status");
+        assert!(result.truncated);
+        assert_eq!(result.values.len(), 2);
+        assert_eq!(result.values[0].value, serde_json::json!("active"));
+        assert_eq!(result.values[0].count, 120);
+    }
+
+    #[tokio::test]
+    async fn get_layer_distinct_values_omits_limit_query_param_when_not_given() {
+        let server = MockServer::start().await;
+        mount_login_success(&server, "tok-123").await;
+        Mock::given(method("GET"))
+            .and(path("/api/admin/catalog/layer/layer-1/distinct/status"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "field": "status", "limit": 100, "truncated": false, "values": []
+            })))
+            .mount(&server)
+            .await;
+
+        let client = MvtRsClient::new(server.uri(), "user@example.com", "pw");
+        let result = client.get_layer_distinct_values("layer-1", "status", None).await;
 
         assert!(result.is_ok(), "expected Ok, got {result:?}");
     }
