@@ -592,7 +592,7 @@ impl MvtMcpServer {
     }
 
     #[tool(
-        description = "Create a new MapLibre style in mvt-rs. style_json must be a complete, valid MapLibre style JSON object; mvt-server-mcp does not validate it semantically — only mvt-rs's own JSON-parse check applies."
+        description = "Create a new MapLibre style in mvt-rs. style_json must be a complete, valid MapLibre style JSON object; mvt-server-mcp does not validate it semantically — only mvt-rs's own JSON-parse check applies. Follow the official MapLibre Style Spec (https://maplibre.org/maplibre-style-spec/) as the source of truth: consult it before composing style_json instead of relying on memory."
     )]
     async fn create_style(
         &self,
@@ -610,7 +610,7 @@ impl MvtMcpServer {
     }
 
     #[tool(
-        description = "Replace an existing MapLibre style in mvt-rs by id. This replaces the whole style, not a partial patch."
+        description = "Replace an existing MapLibre style in mvt-rs by id. This replaces the whole style, not a partial patch. Follow the official MapLibre Style Spec (https://maplibre.org/maplibre-style-spec/) as the source of truth: consult it before composing style_json instead of relying on memory."
     )]
     async fn update_style(
         &self,
@@ -647,7 +647,13 @@ impl ServerHandler for MvtMcpServer {
                 "Discover mvt-rs catalog layers/categories and create or update MapLibre \
                  styles. You (the model) compose the MapLibre style JSON; this server only \
                  translates tool calls into mvt-rs REST calls and relays its responses, \
-                 including rejections."
+                 including rejections.\n\n\
+                 The official MapLibre Style Spec is the source of truth for every style: \
+                 https://maplibre.org/maplibre-style-spec/ (source repository: \
+                 https://github.com/maplibre/maplibre-style-spec). Before writing or \
+                 modifying a style, consult the relevant sections for the layer types, \
+                 properties, and expressions you use instead of relying on memory. If you \
+                 cannot access the spec, tell the user."
                     .to_string(),
             )
     }
@@ -760,5 +766,31 @@ mod tests {
             round_tripped["values"][0]["value"],
             serde_json::json!("active")
         );
+    }
+
+    #[test]
+    fn style_guidance_points_to_the_official_maplibre_spec() {
+        const SPEC_URL: &str = "https://maplibre.org/maplibre-style-spec/";
+        const SPEC_REPO_URL: &str = "https://github.com/maplibre/maplibre-style-spec";
+
+        let client = Arc::new(MvtRsClient::new("http://localhost", "a@b.c", "x"));
+        let instructions = MvtMcpServer::new(client)
+            .get_info()
+            .instructions
+            .expect("server must send instructions");
+        assert!(instructions.contains(SPEC_URL));
+        assert!(instructions.contains(SPEC_REPO_URL));
+
+        for tool in [
+            MvtMcpServer::create_style_tool_attr(),
+            MvtMcpServer::update_style_tool_attr(),
+        ] {
+            let description = tool.description.expect("tool must have a description");
+            assert!(
+                description.contains(SPEC_URL),
+                "{} must link the MapLibre Style Spec",
+                tool.name
+            );
+        }
     }
 }

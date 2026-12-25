@@ -144,9 +144,15 @@ The server exposes nineteen tools:
 
 - **`get_style`**: Get the full detail of one existing MapLibre style in MVT Server by id, including its complete style_json body (parsed, not escaped). Use list_styles first to find the id.
 
-- **`create_style`**: Create a new MapLibre style in MVT Server. style_json must be a complete, valid MapLibre style JSON object; mvt-server-mcp does not validate it semantically — only MVT Server's own JSON-parse check applies.
+- **`create_style`**: Create a new MapLibre style in MVT Server. style_json must be a complete, valid MapLibre style JSON object; mvt-server-mcp does not validate it semantically — only MVT Server's own JSON-parse check applies. Follow the official MapLibre Style Spec (https://maplibre.org/maplibre-style-spec/) as the source of truth: consult it before composing style_json instead of relying on memory.
 
-- **`update_style`**: Replace an existing MapLibre style in MVT Server by id. This replaces the whole style, not a partial patch.
+- **`update_style`**: Replace an existing MapLibre style in MVT Server by id. This replaces the whole style, not a partial patch. Follow the official MapLibre Style Spec (https://maplibre.org/maplibre-style-spec/) as the source of truth: consult it before composing style_json instead of relying on memory.
+
+## MapLibre Style Spec Guidance
+
+The server tells connected AI clients to treat the official [MapLibre Style Spec](https://maplibre.org/maplibre-style-spec/) ([source repository](https://github.com/maplibre/maplibre-style-spec)) as the source of truth, so you don't need to ask for it in every session. The guidance is sent in the MCP server `instructions` and in the `create_style` and `update_style` tool descriptions.
+
+This is advisory: the AI client needs its own web access to read the spec, and mvt-server-mcp does not check that a style conforms to it.
 
 ## Manual Smoke-Test Checklist
 
